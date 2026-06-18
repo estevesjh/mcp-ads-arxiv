@@ -114,18 +114,29 @@ def _copy_source_assets(arxiv_id: str, key: str) -> None:
     """Copy image and bib files from arxiv cache to library/<key>/."""
     import shutil
 
-    from arxiv_to_prompt import process_latex_source
+    from arxiv_to_prompt import get_default_cache_dir, process_latex_source
 
+    paper_d = config.paper_dir(key)
+    image_exts = {".eps", ".pdf", ".png", ".jpg", ".jpeg", ".svg"}
+
+    # Locate the arxiv-to-prompt cache directory for this paper.
+    base = get_default_cache_dir()
+    cache_dir: Path | None = None
+    for candidate in [base / arxiv_id, base / arxiv_id.replace("/", "_")]:
+        if candidate.exists():
+            cache_dir = candidate
+            break
+
+    # Try upstream's figure_paths_only (parses \includegraphics).
     try:
         figure_paths_raw = process_latex_source(arxiv_id, figure_paths_only=True, use_cache=True)
     except Exception:
         figure_paths_raw = None
 
-    paper_d = config.paper_dir(key)
-    image_exts = {".eps", ".pdf", ".png", ".jpg", ".jpeg", ".svg"}
+    figures_dir = paper_d / "figures"
+    copied = set()
 
     if figure_paths_raw:
-        figures_dir = paper_d / "figures"
         figures_dir.mkdir(parents=True, exist_ok=True)
         for line in figure_paths_raw.strip().splitlines():
             p = Path(line.strip())
@@ -133,26 +144,24 @@ def _copy_source_assets(arxiv_id: str, key: str) -> None:
                 dest = figures_dir / p.name
                 if not dest.exists():
                     shutil.copy2(p, dest)
+                copied.add(p.name)
 
-    # Also copy bib/bbl from the cache directory
-    try:
-        from arxiv_to_prompt import get_default_cache_dir
-        base = get_default_cache_dir()
-        # Try multiple naming patterns
-        candidates = [
-            base / arxiv_id,
-            base / arxiv_id.replace("/", "_"),
-        ]
-        for cache_dir in candidates:
-            if cache_dir.exists():
-                for ext in ("*.bib", "*.bbl"):
-                    for bib_file in cache_dir.glob(ext):
-                        dest = paper_d / bib_file.name
-                        if not dest.exists():
-                            shutil.copy2(bib_file, dest)
-                break
-    except (ImportError, Exception):
-        pass
+    # Fallback: glob cache dir for image files not yet copied.
+    # Catches \plotone, \epsfig, \psfig and other non-standard figure commands.
+    if cache_dir:
+        for f in cache_dir.iterdir():
+            if f.is_file() and f.suffix.lower() in image_exts and f.name not in copied:
+                figures_dir.mkdir(parents=True, exist_ok=True)
+                dest = figures_dir / f.name
+                if not dest.exists():
+                    shutil.copy2(f, dest)
+
+        # Copy bib/bbl files.
+        for ext in ("*.bib", "*.bbl"):
+            for bib_file in cache_dir.glob(ext):
+                dest = paper_d / bib_file.name
+                if not dest.exists():
+                    shutil.copy2(bib_file, dest)
 
 
 def acquire(paper: dict) -> dict:
