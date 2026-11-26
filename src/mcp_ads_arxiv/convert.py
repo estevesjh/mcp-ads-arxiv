@@ -57,13 +57,58 @@ def _download_mathpix_figures(markdown: str, figures_dir: Path) -> tuple[str, in
     return updated, saved
 
 
+def _extract_braced(text: str, open_brace_idx: int) -> tuple[str, int] | None:
+    """Return (inner_content, end_idx_exclusive) for a balanced `{...}` starting at open_brace_idx."""
+    if open_brace_idx >= len(text) or text[open_brace_idx] != "{":
+        return None
+    depth = 0
+    i = open_brace_idx
+    while i < len(text):
+        ch = text[i]
+        if ch == "\\" and i + 1 < len(text):
+            i += 2
+            continue
+        if ch == "{":
+            depth += 1
+        elif ch == "}":
+            depth -= 1
+            if depth == 0:
+                return text[open_brace_idx + 1 : i], i + 1
+        i += 1
+    return None
+
+
+def _replace_braced_cmd(text: str, cmd_pattern: str, formatter) -> str:
+    """Replace `\\cmd{...}` using balanced-brace matching so nested math (`\\Omega_{M}`, `L_{X}`) never breaks."""
+    rx = re.compile(cmd_pattern)
+    out: list[str] = []
+    pos = 0
+    while True:
+        m = rx.search(text, pos)
+        if not m:
+            out.append(text[pos:])
+            break
+        brace_start = m.end() - 1  # pattern must end with `\{`
+        extracted = _extract_braced(text, brace_start)
+        if extracted is None:
+            out.append(text[pos : m.end()])
+            pos = m.end()
+            continue
+        inner, end_idx = extracted
+        out.append(text[pos : m.start()])
+        out.append(formatter(inner))
+        pos = end_idx
+    return "".join(out)
+
+
 def _normalize_mathpix_to_katex_md(markdown: str) -> str:
     """Normalize Mathpix LaTeX-flavored markdown into standard KaTeX-friendly Markdown.
 
     - Converts display `\\[ ... \\]` -> `$$\\n...\\n$$`
     - Converts inline `\\( ... \\)` -> `$...$`
-    - Converts `\\title{}`, `\\section*{}`, `\\subsection*{}`, `\\begin{abstract}`, and
-      `\\begin{figure}...\\includegraphics{...}\\caption{...}\\end{figure}` into clean Markdown.
+    - Converts `\\title{}`, `\\author{}`, `\\section*{}`, `\\subsection*{}`, `\\begin{abstract}`,
+      and `\\begin{figure}...\\includegraphics{...}\\caption{...}\\end{figure}` using balanced-brace
+      parsing so nested subscripts like `$\\Omega_{M}$` or `$L_{X}$` are never truncated.
     """
     text = markdown
 
@@ -81,30 +126,31 @@ def _normalize_mathpix_to_katex_md(markdown: str) -> str:
         flags=re.S,
     )
 
-    # 3. Title / Abstract / Section headings
-    text = re.sub(r"\\title\{\s*([\s\S]*?)\s*\}", lambda m: f"# {' '.join(m.group(1).split())}\n", text)
-    text = re.sub(r"\\author\{\s*([\s\S]*?)\s*\}", lambda m: f"*{' '.join(m.group(1).split())}*\n", text)
+    # 3. Title / Author / Abstract / Section headings (balanced-brace safe!)
+    text = _replace_braced_cmd(text, r"\\title\s*\{", lambda s: f"# {' '.join(s.split())}\n")
+    text = _replace_braced_cmd(text, r"\\author\s*\{", lambda s: f"*{' '.join(s.split())}*\n")
     text = re.sub(
         r"\\begin\{abstract\}\s*([\s\S]*?)\s*\\end\{abstract\}",
         lambda m: f"\n## Abstract\n\n{m.group(1).strip()}\n",
         text,
     )
-    text = re.sub(r"\\section\*?\{([^}]+)\}", lambda m: f"## {m.group(1).strip()}", text)
-    text = re.sub(r"\\subsection\*?\{([^}]+)\}", lambda m: f"### {m.group(1).strip()}", text)
-    text = re.sub(r"\\subsubsection\*?\{([^}]+)\}", lambda m: f"#### {m.group(1).strip()}", text)
+    text = _replace_braced_cmd(text, r"\\section\*?\s*\{", lambda s: f"## {' '.join(s.split())}")
+    text = _replace_braced_cmd(text, r"\\subsection\*?\s*\{", lambda s: f"### {' '.join(s.split())}")
+    text = _replace_braced_cmd(text, r"\\subsubsection\*?\s*\{", lambda s: f"#### {' '.join(s.split())}")
 
-    # 4. Figure blocks -> standard Markdown image + caption
+    # 4. Figure blocks -> standard Markdown image + caption (balanced-brace safe!)
     def _fig_replace(match: re.Match[str]) -> str:
         body = match.group(1)
         img_m = re.search(r"\\includegraphics(?:\[[^\]]*\])?\{([^}]+)\}", body)
-        cap_m = re.search(r"\\caption\{([\s\S]*)\}", body)
+        cap_m = re.search(r"\\caption\s*\{", body)
         parts: list[str] = []
         if img_m:
-            src = img_m.group(1).strip()
-            parts.append(f"![]({src})")
+            parts.append(f"![]({img_m.group(1).strip()})")
         if cap_m:
-            cap = " ".join(cap_m.group(1).strip().split())
-            parts.append(f"*{cap}*")
+            ext = _extract_braced(body, cap_m.end() - 1)
+            if ext:
+                cap = " ".join(ext[0].strip().split())
+                parts.append(f"*{cap}*")
         return "\n\n" + "\n\n".join(parts) + "\n\n" if parts else ""
 
     text = re.sub(r"\\begin\{figure\*?\}([\s\S]*?)\\end\{figure\*?\}", _fig_replace, text)

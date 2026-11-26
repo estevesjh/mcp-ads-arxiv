@@ -88,3 +88,15 @@ def test_normalize_mathpix_to_katex_md() -> None:
     assert "## 1 INTRODUCTION" in out
     assert "![](figures/fig_01.jpg)" in out
     assert "*Figure 1. Profile for $z = 0.3$.*" in out
+
+
+def test_normalize_mathpix_preserves_nested_braces_in_headings() -> None:
+    raw = (
+        "\\title{\nMeasuring \\(\\Omega_{M}\\) with RDCS\n}\n"
+        "\\author{\nS. Borgani \\({}^{1}\\)\n}\n"
+        "\\subsection*{2.2 Modeling the \\(L_{X}\\) distribution}\n"
+    )
+    out = convert._normalize_mathpix_to_katex_md(raw)
+    assert "# Measuring $\\Omega_{M}$ with RDCS" in out
+    assert "*S. Borgani ${}^{1}$*" in out
+    assert "### 2.2 Modeling the $L_{X}$ distribution" in out
