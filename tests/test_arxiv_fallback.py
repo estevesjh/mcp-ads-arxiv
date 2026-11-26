@@ -58,3 +58,20 @@ def test_arxiv_search_live():
     papers = asyncio.run(ads.arxiv_search("galaxy cluster lensing", rows=2))
     assert papers
     assert all(p["arxiv_id"] for p in papers)
+
+
+def test_pdf_urls_uses_scixplorer_and_historical_scan_fallback():
+    urls = ads.pdf_urls("1986MNRAS.222..323K")
+    assert any(u.startswith("https://scixplorer.org/link_gateway/1986MNRAS.222..323K/EPRINT_PDF") for u in urls)
+    assert any(u.startswith("https://scixplorer.org/link_gateway/1986MNRAS.222..323K/PUB_PDF") for u in urls)
+    assert any(u.startswith("https://scixplorer.org/link_gateway/1986MNRAS.222..323K/ADS_PDF") for u in urls)
+    assert any("adsabs.harvard.edu/cgi-bin/nph-iarticle_query?bibcode=1986MNRAS.222..323K&data_type=PDF_HIGH&type=PRINTER" in u for u in urls)
+    assert all("api.adsabs.harvard.edu/link_gateway" not in u for u in urls)
+
+
+def test_pdf_urls_quotes_ampersand_and_respects_esources():
+    urls = ads.pdf_urls("1996A&AS..117..393B", arxiv_id="astro-ph/9602001", esources=["ADS_SCAN"])
+    assert urls[0] == "https://arxiv.org/pdf/astro-ph/9602001"
+    assert len(urls) == 2
+    assert "1996A%26AS..117..393B" in urls[1]
+    assert "nph-iarticle_query" in urls[1]

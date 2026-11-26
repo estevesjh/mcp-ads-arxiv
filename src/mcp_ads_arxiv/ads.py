@@ -5,17 +5,20 @@ Reuses the upstream mcp-server-ads ADSClient (HTTP, auth, rate-limit tracking, t
 
 from __future__ import annotations
 
+import os
 import re
 from typing import Any
+from urllib.parse import quote
 
 import httpx
 from mcp_server_ads.client import ADSClient
-from mcp_server_ads.config import ADS_API_URL
 
 from . import cache
 
-_SEARCH_FIELDS = "bibcode,title,abstract,keyword,year,author,identifier"
+_SEARCH_FIELDS = "bibcode,title,abstract,keyword,year,author,identifier,esources"
 _RELATE_MODES = ("citations", "references", "similar")
+_SCIX_WEB_URL = os.environ.get("SCIX_WEB_BASE", "https://scixplorer.org").rstrip("/")
+_ADS_SCAN_PDF_URL = "https://adsabs.harvard.edu/cgi-bin/nph-iarticle_query"
 
 _ARXIV_API = "https://export.arxiv.org/api/query"
 _ARXIV_NS = {"atom": "http://www.w3.org/2005/Atom"}
@@ -92,6 +95,9 @@ def _docs_to_papers(docs: list[dict[str, Any]]) -> list[dict[str, Any]]:
 async def _query(q: str, rows: int) -> list[dict[str, Any]]:
     from mcp_server_ads.errors import ADSAuthError
 
+    if not os.environ.get("ADS_API_TOKEN") and os.environ.get("SCIX_API_TOKEN"):
+        os.environ["ADS_API_TOKEN"] = os.environ["SCIX_API_TOKEN"]
+
     try:
         client = ADSClient.create()
     except ADSAuthError as exc:  # token missing or invalid at construction time
@@ -129,14 +135,34 @@ async def related(bibcode: str, mode: str, topic: str | None = None,
     return await _query(q, rows)
 
 
-def pdf_urls(bibcode: str, arxiv_id: str | None = None) -> list[str]:
-    """Candidate PDF URLs in preference order, used as a fallback when no arXiv .tex exists."""
+def pdf_urls(
+    bibcode: str,
+    arxiv_id: str | None = None,
+    esources: list[str] | None = None,
+) -> list[str]:
+    """Candidate PDF URLs in preference order, used as a fallback when no arXiv .tex exists.
+
+    Routes modern publisher/e-print links through the SciX web link_gateway (scixplorer.org,
+    since api.adsabs.harvard.edu/link_gateway returns 404) and appends the public NASA ADS
+    historical scan CGI PDF endpoint for pre-arXiv scanned classics.
+    """
     urls: list[str] = []
     if arxiv_id:
         urls.append(f"https://arxiv.org/pdf/{arxiv_id}")
-    if bibcode:
-        urls.append(f"{ADS_API_URL}/link_gateway/{bibcode}/EPRINT_PDF")
-        urls.append(f"{ADS_API_URL}/link_gateway/{bibcode}/PUB_PDF")
+    if not bibcode:
+        return urls
+
+    qbib = quote(bibcode, safe="")
+    avail = set(esources) if esources is not None else None
+
+    if avail is None or "EPRINT_PDF" in avail:
+        urls.append(f"{_SCIX_WEB_URL}/link_gateway/{qbib}/EPRINT_PDF")
+    if avail is None or "PUB_PDF" in avail:
+        urls.append(f"{_SCIX_WEB_URL}/link_gateway/{qbib}/PUB_PDF")
+    if avail is None or "ADS_PDF" in avail:
+        urls.append(f"{_SCIX_WEB_URL}/link_gateway/{qbib}/ADS_PDF")
+    if avail is None or "ADS_SCAN" in avail or "ADS_PDF" in avail:
+        urls.append(f"{_ADS_SCAN_PDF_URL}?bibcode={qbib}&data_type=PDF_HIGH&type=PRINTER")
     return urls
 
 
