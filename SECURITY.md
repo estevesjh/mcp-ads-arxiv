@@ -17,7 +17,7 @@ Please allow up to 7 days for an initial response. We will work with you to unde
 
 This tool handles sensitive credentials:
 
-- **ADS API tokens** — passed via environment variables (`ADS_API_TOKEN`)
+- **ADS / SciX API tokens** — passed via environment variables (`ADS_API_TOKEN` or `SCIX_API_TOKEN`)
 - **Local paper library** — stored unencrypted on disk by default
 
 ### Best Practices

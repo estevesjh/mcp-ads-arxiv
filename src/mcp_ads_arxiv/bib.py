@@ -56,7 +56,7 @@ def make_entry(paper: dict[str, Any]) -> dict[str, str]:
         entry["eprint"] = str(paper["arxiv_id"])
         entry["archivePrefix"] = "arXiv"
     if paper.get("bibcode"):
-        entry["adsurl"] = f"https://ui.adsabs.harvard.edu/abs/{paper['bibcode']}"
+        entry["adsurl"] = f"https://scixplorer.org/abs/{paper['bibcode']}"
     return entry
 
 
