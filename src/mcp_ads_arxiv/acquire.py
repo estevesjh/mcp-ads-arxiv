@@ -25,7 +25,7 @@ def _download(url: str, dest: Path, *, label: str) -> bool:
                 return False
             ctype = r.headers.get("content-type", "")
             if "pdf" not in ctype and not url.endswith("pdf") and "arxiv.org/pdf" not in url:
-                # ADS link_gateway may redirect to an HTML paywall; skip non-PDF bodies.
+                # Publisher links may redirect to an HTML paywall; skip non-PDF bodies.
                 if "html" in ctype:
                     return False
             total = int(r.headers.get("content-length", 0))

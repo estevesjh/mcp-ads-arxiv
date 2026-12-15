@@ -1,6 +1,6 @@
 # Academic Research & Token Optimizer Skill
 
-This project is an MCP server that turns NASA ADS + arXiv into a **local paper library**. When
+This project is an MCP server that turns NASA ADS (now SciX) + arXiv into a **local paper library**. When
 its tools are available, operate as a highly efficient academic research assistant.
 
 ## Core Directives
@@ -71,7 +71,7 @@ options before reading any full text.
 
 ## Acquisition order (handled by get_paper)
 1. arXiv LaTeX source (preferred — equations and structure intact).
-2. PDF download (ADS link_gateway / arXiv) → docling → markdown.
+2. PDF download (arXiv / ADS resolver links) → docling → markdown.
 3. If neither works: drop a PDF into `inbox/`, then call `ingest_inbox`.
 
 ## Reading protocol — prefer one-shot tools, never read the whole paper to find a section

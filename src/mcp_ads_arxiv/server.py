@@ -18,15 +18,15 @@ from .latexclean import clean_latex
 mcp = FastMCP("mcp-ads-arxiv")
 
 _NO_TOKEN_MSG = (
-    "ADS_API_TOKEN is not set. Get a free token at "
-    "https://ui.adsabs.harvard.edu/user/settings/token and pass it to the server "
+    "ADS_API_TOKEN is not set. Get a free NASA ADS / SciX token at "
+    "https://scixplorer.org/user/settings/token and pass it to the server "
     "(e.g. `claude mcp add ... -e ADS_API_TOKEN=...`)."
 )
 
 
 _ADS_NUDGE = (
     "Running in free arXiv-only mode. Set ADS_API_TOKEN to unlock citation graphs and "
-    "metrics — https://ui.adsabs.harvard.edu/user/settings/token"
+    "metrics — https://scixplorer.org/user/settings/token"
 )
 
 
@@ -42,7 +42,7 @@ async def flexible_paper_search(query: str, max_results: int = 5) -> dict[str, A
     """Human-friendly literature search. Accepts natural academic notation such as
     'Esteves 2023 tree rings', bare author names, or raw paper titles — no rigid syntax.
 
-    Uses NASA ADS when ADS_API_TOKEN is set (best coverage + metadata). With no token it
+    Uses NASA ADS (SciX) when ADS_API_TOKEN is set (best coverage + metadata). With no token it
     falls back to the free public arXiv API and appends a `tip` nudging you to add a key.
     Caches every hit locally. Lightweight — metadata only, author lists compressed, no
     full text. Feed >~10 hits into generate_dynamic_survey before reading any body."""
@@ -495,7 +495,7 @@ def _warn_if_no_ads_key() -> None:
         print(
             "[mcp-ads-arxiv] No ADS_API_TOKEN found — running in FREE arXiv-only mode.\n"
             "  Discovery falls back to the public arXiv API; citation graphs/metrics are disabled.\n"
-            "  Get a free token: https://ui.adsabs.harvard.edu/user/settings/token",
+            "  Get a free token: https://scixplorer.org/user/settings/token",
             file=sys.stderr, flush=True,
         )
 

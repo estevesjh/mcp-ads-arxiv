@@ -8,7 +8,7 @@
 _A real Claude Code session — search, fetch, extract w₀/wₐ constraints, save PDF. Idle frames trimmed._
 
 An MCP server that makes Claude read scientific papers from their **LaTeX source code** instead
-of PDFs. It searches [NASA ADS](https://ui.adsabs.harvard.edu/) and downloads the original
+of PDFs. It searches [NASA ADS / SciX](https://scixplorer.org/) and downloads the original
 `.tex` files from arXiv — plain text that AI can read perfectly.
 
 **The problem with PDFs:** when you upload a PDF to an AI, it doesn't read text — it processes
@@ -232,11 +232,18 @@ pip install 'mcp-ads-arxiv[pdf]'
 
 This adds ~1GB (includes torch). Skip it if you only work with arXiv preprints.
 
-### Get an ADS API token
+### Get an ADS / SciX API token
 
-1. Create a free account at [NASA ADS](https://ui.adsabs.harvard.edu/).
-2. Go to [Settings → API Token](https://ui.adsabs.harvard.edu/user/settings/token).
-3. Generate a key and copy it. The server reads it from `ADS_API_TOKEN`.
+NASA ADS is now served as [SciX](https://scixplorer.org/). Same API, same tokens: an existing
+ADS token keeps working.
+
+1. Create a free account at [SciX](https://scixplorer.org/) (old ADS accounts carry over).
+2. Go to [Account → Settings → API Token](https://scixplorer.org/user/settings/token).
+3. Generate a key and copy it. The server reads it from `ADS_API_TOKEN` (`SCIX_API_TOKEN` is
+   accepted as an alias).
+
+The API base URL defaults to `https://scixplorer.org`. To use another endpoint (e.g. the legacy
+`https://api.adsabs.harvard.edu`), set `ADS_API_URL`.
 
 Without a token the server still runs — it prints a startup notice to stderr and falls back to
 the free arXiv API for discovery. Citation graphs require a token.

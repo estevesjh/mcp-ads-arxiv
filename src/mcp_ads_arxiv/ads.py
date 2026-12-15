@@ -1,12 +1,16 @@
-"""NASA ADS access: search, citation-graph traversal, and PDF link resolution.
+"""NASA ADS / SciX access: search, citation-graph traversal, and PDF link resolution.
 
 Reuses the upstream mcp-server-ads ADSClient (HTTP, auth, rate-limit tracking, typed errors).
 """
 
 from __future__ import annotations
 
+import os
 import re
+import sys
+from collections.abc import Iterator
 from typing import Any
+from urllib.parse import quote
 
 import httpx
 from mcp_server_ads.client import ADSClient
@@ -129,15 +133,43 @@ async def related(bibcode: str, mode: str, topic: str | None = None,
     return await _query(q, rows)
 
 
-def pdf_urls(bibcode: str, arxiv_id: str | None = None) -> list[str]:
-    """Candidate PDF URLs in preference order, used as a fallback when no arXiv .tex exists."""
-    urls: list[str] = []
+def resolve_pdf_link(bibcode: str, link_type: str) -> str | None:
+    """Ask the ADS/SciX resolver for a full-text link (EPRINT_PDF / PUB_PDF).
+
+    `/v1/resolver/<bibcode>/<type>` returns JSON with the target URL in "link". The old
+    `<api>/link_gateway/...` URLs 404 on the API host, so we resolve first, then download.
+    Returns None without a token, on any HTTP error, or when ADS has no such link.
+    """
+    token = os.environ.get("ADS_API_TOKEN")
+    if not token or not bibcode:
+        return None
+    url = f"{ADS_API_URL}/v1/resolver/{quote(bibcode, safe='')}/{link_type}"
+    try:
+        r = httpx.get(url, headers={"Authorization": f"Bearer {token}"}, timeout=20.0)
+        if r.status_code != 200:
+            return None
+        link = r.json().get("link")
+    except (httpx.HTTPError, ValueError) as exc:
+        print(f"[ads] resolver failed for {bibcode} {link_type}: {exc}", file=sys.stderr, flush=True)
+        return None
+    return link if isinstance(link, str) and link.startswith("http") else None
+
+
+def pdf_urls(bibcode: str, arxiv_id: str | None = None) -> Iterator[str]:
+    """Candidate PDF URLs in preference order, used as a fallback when no arXiv .tex exists.
+
+    Lazy: resolver calls only happen if the caller is still looking after the arXiv PDF.
+    """
+    seen: set[str] = set()
     if arxiv_id:
-        urls.append(f"https://arxiv.org/pdf/{arxiv_id}")
-    if bibcode:
-        urls.append(f"{ADS_API_URL}/link_gateway/{bibcode}/EPRINT_PDF")
-        urls.append(f"{ADS_API_URL}/link_gateway/{bibcode}/PUB_PDF")
-    return urls
+        url = f"https://arxiv.org/pdf/{arxiv_id}"
+        seen.add(url)
+        yield url
+    for link_type in ("EPRINT_PDF", "PUB_PDF"):
+        link = resolve_pdf_link(bibcode, link_type)
+        if link and link not in seen:
+            seen.add(link)
+            yield link
 
 
 def _strip_arxiv_id(raw: str) -> str:
